@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">EasyPass</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_focus">Focus</string>
+    <string name="nav_tests">Tests</string>
+    <string name="nav_study">Study</string>
+    <string name="nav_channels">Channels</string>
+    <string name="reminder_channel_name">Exam Reminders</string>
+    <string name="reminder_channel_desc">Countdown alerts and daily study reminders for your upcoming exams</string>
+    <string name="action_add_exam">Add Exam</string>
+    <string name="action_start_focus">Start Focus</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_submit_test">Submit Test</string>
+    <string name="action_open_youtube">Open Channel</string>
+    <string name="cd_hero_banner">Vibrant academic study illustration</string>
+    <string name="cd_focus_banner">Calm concentric focus rings illustration</string>
+    <string name="cd_strategy_banner">Colorful ascending exam roadmap illustration</string>
+    <string name="widget_exam_countdown_name">Exam Countdown</string>
+    <string name="widget_exam_countdown_desc">Live days, hours, and minutes countdown for your upcoming exam. Move or resize anywhere on your home screen.</string>
+</resources>

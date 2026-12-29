@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Za-z0-9_\\-]+$');
+    }
+
+    function isValidStudyGroup(data) {
+      return data.inviteCode is string && isValidInviteCode(data.inviteCode) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.targetClass is string && data.targetClass.size() >= 2 && data.targetClass.size() <= 30 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.memberNames is map && data.memberNames.size() >= 1 && data.memberNames.size() <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroupMessage(data) {
+      return data.groupCode is string && isValidInviteCode(data.groupCode) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /study_groups/{inviteCode} {
+      // Signed-in students who have an invite code/link can look up that exact group to join it
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+
+      // Listing groups is strictly restricted to groups the signed-in user belongs to
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       isValidStudyGroup(incoming()) &&
+                       incoming().inviteCode == inviteCode &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().memberNames.keys().hasOnly([request.auth.uid]) &&
+                       incoming().memberNames[request.auth.uid] is string &&
+                       incoming().memberNames[request.auth.uid].size() >= 1 &&
+                       incoming().memberNames[request.auth.uid].size() <= 60 &&
+                       incoming().keys().hasAll(['inviteCode', 'name', 'targetClass', 'ownerId', 'memberUids', 'memberNames', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['inviteCode', 'name', 'targetClass', 'description', 'ownerId', 'memberUids', 'memberNames', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidStudyGroup(incoming()) &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner updates group details (name, description, targetClass)
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'targetClass', 'updatedAt'])) ||
+                         // Action 2: New friend joins via invite code (adds ONLY their own UID & display name)
+                         (!(request.auth.uid in existing().memberUids) &&
+                          existing().memberUids.size() < 50 &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().memberNames.diff(existing().memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+                          incoming().memberNames[request.auth.uid] is string &&
+                          incoming().memberNames[request.auth.uid].size() >= 1 &&
+                          incoming().memberNames[request.auth.uid].size() <= 60 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt'])) ||
+                         // Action 3: Existing non-owner member leaves the group (removes ONLY their own UID)
+                         ((request.auth.uid in existing().memberUids) &&
+                          existing().ownerId != request.auth.uid &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().memberNames.diff(existing().memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt']))
+                       );
+
+      // Only the group owner may delete the group
+      allow delete: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        // Denormalized memberUids allows fast, safe list queries without get() inside allow list
+        allow get: if isSignedIn() &&
+                      isValidId(messageId) &&
+                      (request.auth.uid in existing().memberUids);
+
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         isValidGroupMessage(incoming()) &&
+                         incoming().groupCode == inviteCode &&
+                         incoming().senderId == request.auth.uid &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll(['groupCode', 'senderId', 'senderName', 'text', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['groupCode', 'senderId', 'senderName', 'text', 'memberUids', 'createdAt']) &&
+                         exists(/databases/$(database)/documents/study_groups/$(inviteCode)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/study_groups/$(inviteCode)).data.memberUids) &&
+                         incoming().memberUids == get(/databases/$(database)/documents/study_groups/$(inviteCode)).data.memberUids;
+
+        // Messages are immutable once posted; sender or group owner can delete
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(messageId) &&
+                         (existing().senderId == request.auth.uid ||
+                          get(/databases/$(database)/documents/study_groups/$(inviteCode)).data.ownerId == request.auth.uid);
+      }
+    }
+  }
+}

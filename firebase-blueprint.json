@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "StudyGroup": {
+      "title": "StudyGroup",
+      "description": "A shared exam preparation study group that students create and join via a shareable invite code/link.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "description": "Unique 6-12 character alphanumeric invite code matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the study group (2-60 chars)."
+        },
+        "targetClass": {
+          "type": "string",
+          "description": "Target class or exam (e.g., Class 10, Class 12, JEE, NEET)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional short description of group goals (max 200 chars)."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the group creator (immutable)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 50) of Firebase Auth UIDs belonging to this group."
+        },
+        "memberNames": {
+          "type": "object",
+          "description": "Map of member UID to display name (max 50 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp() (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["inviteCode", "name", "targetClass", "ownerId", "memberUids", "memberNames", "createdAt", "updatedAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "A distraction-free study check-in or message inside a study group.",
+      "type": "object",
+      "properties": {
+        "groupCode": {
+          "type": "string",
+          "description": "Parent study group invite code."
+        },
+        "senderId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender (must match request.auth.uid)."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the sender (1-60 chars)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text or study target update (1-500 chars)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized memberUids copied from the parent study group for flat list-rule checks."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["groupCode", "senderId", "senderName", "text", "memberUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/study_groups/{inviteCode}": {
+      "schema": { "$ref": "#/entities/StudyGroup" },
+      "description": "Shared study groups keyed by unique invite code."
+    },
+    "/study_groups/{inviteCode}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Study check-ins and quick group messages inside a study group."
+    }
+  }
+}

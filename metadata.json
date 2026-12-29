@@ -1,0 +1,6 @@
+{
+  "name": "EasyPass",
+  "description": "Distraction-free exam prep app for AHSEC Board and competitive exams with Revision and One-Shot videos, PDF and document reader, focus timer, mock tests, fast AI tutor and quiz maker, and study groups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
